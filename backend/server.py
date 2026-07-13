@@ -759,7 +759,7 @@ async def delete_favorite(fav_id: str, user: dict = Depends(current_user)):
 @api.get("/nutrition/today")
 async def nutrition_today(user: dict = Depends(current_user)):
     day = _day_key(datetime.now(timezone.utc))
-    cur = db.meals.find({"user_id": user["user_id"], "day": day}, {"_id": 0})
+    cur = db.meals.find({"user_id": user["user_id"], "day": day}, {"_id": 0}).limit(100)
     totals = {"calories": 0.0, "protein_g": 0.0, "carbs_g": 0.0, "fat_g": 0.0}
     async for m in cur:
         totals["calories"] += m.get("calories", 0) or 0
@@ -816,7 +816,7 @@ async def weight_log(inp: WeightLogInput, user: dict = Depends(current_user)):
 
 @api.get("/weight/history")
 async def weight_history(user: dict = Depends(current_user)):
-    cur = db.weight_logs.find({"user_id": user["user_id"]}, {"_id": 0}).sort("logged_at", 1)
+    cur = db.weight_logs.find({"user_id": user["user_id"]}, {"_id": 0}).sort("logged_at", 1).limit(365)
     items = []
     async for w in cur:
         if isinstance(w.get("logged_at"), datetime):
@@ -907,7 +907,7 @@ async def coach_message(inp: CoachMessageInput, user: dict = Depends(current_use
 @api.get("/coach/history")
 async def coach_history(session_id: Optional[str] = None, user: dict = Depends(current_user)):
     sid = session_id or f"coach-{user['user_id']}"
-    cur = db.chat_messages.find({"user_id": user["user_id"], "session_id": sid}, {"_id": 0}).sort("created_at", 1)
+    cur = db.chat_messages.find({"user_id": user["user_id"], "session_id": sid}, {"_id": 0}).sort("created_at", 1).limit(500)
     items = []
     async for m in cur:
         if isinstance(m.get("created_at"), datetime):
