@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 import { AudioModule, useAudioRecorder, RecordingPresets } from "expo-audio";
 import { colors } from "@/src/theme";
 import api, { BASE_URL, getToken } from "@/src/lib/api";
@@ -76,24 +76,48 @@ export default function Scan() {
   };
 
   // -------- Photo mode --------
+  const [photoCamOpen, setPhotoCamOpen] = useState(false);
+  const [photoCamFacing, setPhotoCamFacing] = useState<CameraType>("back");
+  const [capturing, setCapturing] = useState(false);
+  const photoCamRef = useRef<CameraView | null>(null);
+
   const pick = async (from: "camera" | "gallery") => {
     reset();
-    let res: ImagePicker.ImagePickerResult;
     if (from === "camera") {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) { Alert.alert("Camera permission needed"); return; }
-      res = await ImagePicker.launchCameraAsync({ base64: true, quality: 0.5, mediaTypes: ImagePicker.MediaTypeOptions.Images });
-    } else {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) { Alert.alert("Photos permission needed"); return; }
-      res = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.5, mediaTypes: ImagePicker.MediaTypeOptions.Images });
+      // Use in-app CameraView instead of launching the system camera app
+      if (!barcodePerm?.granted) {
+        const p = await requestBarcodePerm();
+        if (!p.granted) { Alert.alert("Camera permission needed", "Please allow camera access to snap meals in the app."); return; }
+      }
+      setPhotoCamOpen(true);
+      return;
     }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) { Alert.alert("Photos permission needed"); return; }
+    const res = await ImagePicker.launchImageLibraryAsync({ base64: true, quality: 0.5, mediaTypes: ImagePicker.MediaTypeOptions.Images });
     if (res.canceled) return;
     const a = res.assets?.[0];
     if (!a?.base64) return;
     const dataUrl = `data:image/jpeg;base64,${a.base64}`;
     setImage(dataUrl);
     analyzePhoto(dataUrl);
+  };
+
+  const capturePhoto = async () => {
+    if (capturing) return;
+    setCapturing(true);
+    try {
+      const pic = await photoCamRef.current?.takePictureAsync({ quality: 0.5, base64: true, skipProcessing: true });
+      if (!pic?.base64) throw new Error("No image captured");
+      const dataUrl = `data:image/jpeg;base64,${pic.base64}`;
+      setPhotoCamOpen(false);
+      setImage(dataUrl);
+      analyzePhoto(dataUrl);
+    } catch (e: any) {
+      Alert.alert("Capture failed", e?.message || "Try again");
+    } finally {
+      setCapturing(false);
+    }
   };
 
   const analyzePhoto = async (b64: string) => {
@@ -440,6 +464,57 @@ export default function Scan() {
         )}
       </ScrollView>
 
+      {/* In-app photo camera modal */}
+      <Modal visible={photoCamOpen} animationType="slide" onRequestClose={() => setPhotoCamOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: colors.black }}>
+          <CameraView
+            ref={photoCamRef}
+            style={{ flex: 1 }}
+            facing={photoCamFacing}
+          />
+          <View style={styles.photoCamGuideWrap} pointerEvents="none">
+            <View style={styles.photoCamGuideFrame} />
+            <Text style={styles.photoCamGuideText}>Center your plate in the frame</Text>
+          </View>
+          <SafeAreaView edges={["top"]} style={styles.scannerTopBar}>
+            <TouchableOpacity onPress={() => setPhotoCamOpen(false)} style={styles.scannerClose} testID="scan-photo-close">
+              <Ionicons name="close" size={26} color={colors.white} />
+            </TouchableOpacity>
+          </SafeAreaView>
+          <SafeAreaView edges={["bottom"]} style={styles.photoCamBottomBar}>
+            <TouchableOpacity
+              onPress={() => setPhotoCamFacing((f) => (f === "back" ? "front" : "back"))}
+              style={styles.photoCamSideBtn}
+              testID="scan-photo-flip"
+            >
+              <Ionicons name="camera-reverse" size={26} color={colors.white} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={capturePhoto}
+              disabled={capturing}
+              style={styles.photoCamShutter}
+              testID="scan-photo-capture"
+              activeOpacity={0.7}
+            >
+              {capturing ? (
+                <ActivityIndicator color={colors.black} />
+              ) : (
+                <View style={styles.photoCamShutterInner} />
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => { setPhotoCamOpen(false); pick("gallery"); }}
+              style={styles.photoCamSideBtn}
+              testID="scan-photo-gallery"
+            >
+              <Ionicons name="images" size={24} color={colors.white} />
+            </TouchableOpacity>
+          </SafeAreaView>
+        </View>
+      </Modal>
+
       {/* Barcode scanner modal */}
       <Modal visible={scannerOpen} animationType="slide" onRequestClose={() => setScannerOpen(false)}>
         <View style={{ flex: 1, backgroundColor: colors.black }}>
@@ -586,6 +661,13 @@ const styles = StyleSheet.create({
   scannerHint: { color: colors.white, marginTop: 16, fontWeight: "800", fontSize: 13 },
   scannerTopBar: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "flex-end", padding: 12 },
   scannerClose: { width: 40, height: 40, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
+  photoCamGuideWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 140, alignItems: "center", justifyContent: "center" },
+  photoCamGuideFrame: { width: 280, height: 280, borderWidth: 3, borderColor: "rgba(255,255,255,0.85)", borderRadius: 28 },
+  photoCamGuideText: { color: colors.white, marginTop: 16, fontWeight: "800", fontSize: 13, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
+  photoCamBottomBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 30, paddingVertical: 20, backgroundColor: "rgba(0,0,0,0.55)" },
+  photoCamSideBtn: { width: 52, height: 52, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
+  photoCamShutter: { width: 78, height: 78, borderRadius: 999, backgroundColor: colors.white, alignItems: "center", justifyContent: "center", borderWidth: 4, borderColor: "rgba(255,255,255,0.4)" },
+  photoCamShutterInner: { width: 60, height: 60, borderRadius: 999, backgroundColor: colors.white, borderWidth: 2, borderColor: colors.black },
   transcriptCard: { marginTop: 20, width: "100%", padding: 14, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   transcriptLabel: { fontSize: 11, fontWeight: "800", color: colors.textSecondary, textTransform: "uppercase", letterSpacing: 1 },
   transcriptText: { fontSize: 14, color: colors.textPrimary, marginTop: 6, fontStyle: "italic", lineHeight: 20 },
