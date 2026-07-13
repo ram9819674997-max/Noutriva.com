@@ -4,52 +4,53 @@
 Nutriva is an enterprise-grade AI Nutrition, Health & Wellness mobile app built with Expo (React Native) + FastAPI + MongoDB. It positions itself as an AI Health Coach, not just a calorie tracker.
 
 ## Auth
-- Email + Password (JWT, bcrypt hashed)
+- Email + Password (JWT, bcrypt hashed, 30-day sessions)
 - Google Sign-In via Emergent-managed OAuth
-- 30-day JWT sessions with `Authorization: Bearer <token>`
 
-## Core features (all implemented)
-1. **Onboarding** — 25-step personalization wizard (sex, height, weight, age, goal, diet, obstacles, accomplishments) with animated projections + generated custom plan (calories/macros).
-2. **AI Food Recognition** — Camera or gallery photo → Gemini 3 Pro vision returns foods, portions, macros, confidence.
-3. **AI Nutrition Coach** — Multi-turn chat backed by Gemini 3 Pro; personalizes to user profile & goals.
-4. **Voice meal logging** — Record → OpenAI Whisper transcription → Gemini structured food parsing.
-5. **Barcode scanner** — expo-camera scanner + OpenFoodFacts lookup with Nutri-Score, NOVA, allergens/additives, health score.
-6. **Meal logging** — Manual, AI, voice, barcode, or from plan. Full CRUD + filter by meal type.
-7. **Water + weight tracking** — Daily water intake, weight history.
-8. **Meal plans** — 7-day AI-generated plans (Gemini) + one-tap log per meal.
-9. **Recipes** — AI-generated on-demand recipes with ingredients, steps, macros.
-10. **Progress screen** — Trend charts (calories/protein/weight) + logging streak + goals-hit stats (7/14/30 day range).
-11. **Grocery list** — Auto-aggregated from current meal plan with pantry check-off + progress bar.
-12. **Achievements** — 11 unlockable badges (streaks, hydration, AI scan, plan generation, etc.).
-13. **Nutriva Pro** — Stripe checkout + native iOS/Android IAP verification. Unlocks unlimited AI recipes & plans.
-14. **Family accounts** — Owner + up to 5 members, share Pro subscription, code-based join.
+## Core features
+1. **Onboarding** — 25-step wizard, animated projections, computed personalized daily plan.
+2. **AI Food Recognition** — Camera photo → Gemini 3 Pro vision → foods + portions + macros + confidence.
+3. **In-app Camera** — CameraView modal with pinch-to-zoom, draggable zoom slider (1×–5× + 5 presets), torch toggle, flip camera, shutter, gallery fallback, haptic feedback throughout.
+4. **AI Nutrition Coach** — Multi-turn Gemini chat + weekly AI insight card summarizing the last 7 days.
+5. **Voice meal logging** — Whisper transcription → Gemini food parsing.
+6. **Barcode scanner** — expo-camera + OpenFoodFacts (Nutri-Score, NOVA, allergens, additives, health score).
+7. **Meal logging & management** — Manual, AI, voice, barcode, from plan. Full CRUD + detail screen with edit, duplicate ("log again"), favorite ("quick add"), delete.
+8. **Favorites** — Star meals for quick re-log.
+9. **Water + weight tracking** — Daily water intake + weight history.
+10. **Meal plans** — 7-day AI-generated plans + one-tap log per meal.
+11. **Recipes** — AI-generated on-demand with ingredients, steps, macros.
+12. **Progress screen** — Calorie/protein/weight trend charts + logging streak + goals-hit stats (7/14/30-day range).
+13. **Grocery list** — Auto-aggregated from current meal plan with tap-to-check pantry + progress bar.
+14. **Achievements** — 11 unlockable badges (streaks, hydration, AI scan, plan generation, etc.).
+15. **Feedback** — In-app form (bug/feature/praise/other) submitting to backend for support triage.
+16. **Nutriva Pro** — Stripe web checkout + native iOS/Android IAP verification.
+17. **Family accounts** — Owner + up to 5 members, share Pro subscription, code-based join.
+18. **Not-found route** — Auto-redirects to Home after 5s.
 
 ## Tech stack
-- **Frontend**: Expo SDK 54, expo-router, TypeScript, expo-camera, expo-audio, react-native-svg, expo-linear-gradient.
-- **Backend**: FastAPI, Motor (async MongoDB), Pydantic, emergentintegrations (Gemini 3 Pro, OpenAI Whisper, Stripe).
-- **DB**: MongoDB — users, profiles, meals, water_logs, weight_logs, chat_messages, recipes, meal_plans, families, payment_sessions, grocery_lists.
-- **AI**: Gemini 3 Pro (vision + chat) via Emergent Universal LLM key, OpenAI Whisper-1 for STT.
+- **Frontend**: Expo SDK 54 (React Native 0.81), expo-router, TypeScript, expo-camera, expo-audio, expo-haptics, react-native-gesture-handler, react-native-svg, react-native-iap + nitro-modules, expo-linear-gradient.
+- **Backend**: FastAPI, Motor (async MongoDB), Pydantic, emergentintegrations (Gemini 3 Pro, OpenAI Whisper-1, Stripe).
+- **DB**: MongoDB — users, profiles, meals, favorites, water_logs, weight_logs, chat_messages, recipes, meal_plans, families, payment_sessions, grocery_lists, feedback.
 
-## API surface (partial)
+## API surface
 - `/api/auth/{register,login,google,me,logout}`
 - `/api/profile/{onboarding,me}`
-- `/api/meals/{recognize,voice,barcode,log,list,{id}}`
+- `/api/meals/{recognize,voice,barcode,log,list,{id},{id}/duplicate}` + `PATCH /meals/{id}`
+- `/api/meals/favorites/{,list,{fav_id}}`
 - `/api/water/log`, `/api/weight/{log,history}`
-- `/api/coach/{message,history}`
+- `/api/coach/{message,history,weekly-insight}`
 - `/api/recipes/{generate,list,{id}}`, DELETE
 - `/api/meal-plans/{generate,current,{id}/log}`
-- `/api/progress/summary?days=7|14|30`
+- `/api/progress/summary?days={7,14,30}`
 - `/api/achievements/list`
 - `/api/grocery/{current,toggle,reset}`
 - `/api/subscription/{status,checkout,session/{id}}`, `/api/webhooks/stripe`
 - `/api/family/{create,join,me,leave,members/{id}}`
-- `/api/iap/{verify}` (iOS App Store + Google Play)
-
-## Not built (intentionally out of scope)
-- Push notifications (requires user request + deployed build).
-- Sleep/activity tracking UI (backend not required by user).
-- GraphQL layer / read replicas / partitioning (REST + Mongo indexes are sufficient at this stage).
+- `/api/iap/verify`
+- `/api/feedback/submit`
 
 ## Deployment
 - Deploy via the Emergent "Publish" button (top right).
-- Push notifications, IAP, Google Play/App Store connect require credentials only supplied at build time.
+- Native features (voice recording, IAP, camera on device) require a real dev/prod build (not Expo Go).
+- Push notifications intentionally out of scope until user requests + build is generated with `google-services.json`.
+- Env vars: `MONGO_URL`, `DB_NAME`, `EMERGENT_LLM_KEY`, `JWT_SECRET`, `STRIPE_API_KEY`, `FRONTEND_BASE_URL` — all in `/app/backend/.env`; frontend uses `EXPO_PUBLIC_BACKEND_URL`.

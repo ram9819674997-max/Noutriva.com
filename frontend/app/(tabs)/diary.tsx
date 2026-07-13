@@ -101,7 +101,7 @@ export default function Diary() {
           </View>
         }
         renderItem={({ item }) => (
-          <TouchableOpacity style={styles.row} activeOpacity={0.9} onLongPress={() => onDelete(item)} testID={`diary-row-${item.meal_id}`}>
+          <TouchableOpacity style={styles.row} activeOpacity={0.85} onPress={() => router.push(`/meal/${item.meal_id}`)} onLongPress={() => onDelete(item)} testID={`diary-row-${item.meal_id}`}>
             <View style={styles.thumb}>
               {item.image_base64 ? (
                 <Image source={{ uri: item.image_base64.startsWith("data:") ? item.image_base64 : `data:image/jpeg;base64,${item.image_base64}` }} style={{ width: 52, height: 52, borderRadius: 14 }} />

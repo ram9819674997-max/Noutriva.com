@@ -19,6 +19,7 @@ export default function Coach() {
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [insight, setInsight] = useState<string | null>(null);
   const listRef = useRef<FlatList>(null);
 
   const loadHistory = useCallback(async () => {
@@ -29,9 +30,17 @@ export default function Coach() {
     setLoading(false);
   }, []);
 
+  const loadInsight = useCallback(async () => {
+    try {
+      const r = await api.get("/coach/weekly-insight");
+      setInsight(r.data?.insight || null);
+    } catch {}
+  }, []);
+
   useEffect(() => {
     loadHistory();
-  }, [loadHistory]);
+    loadInsight();
+  }, [loadHistory, loadInsight]);
 
   useEffect(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
@@ -78,6 +87,15 @@ export default function Coach() {
             contentContainerStyle={styles.list}
             ListEmptyComponent={
               <View style={styles.emptyWrap}>
+                {insight ? (
+                  <View style={styles.insightCard} testID="coach-weekly-insight">
+                    <View style={styles.insightHeader}>
+                      <Ionicons name="sparkles" size={14} color={colors.accent} />
+                      <Text style={styles.insightLabel}>THIS WEEK</Text>
+                    </View>
+                    <Text style={styles.insightText}>{insight}</Text>
+                  </View>
+                ) : null}
                 <View style={styles.emptyBadge}>
                   <Ionicons name="chatbubble-ellipses" size={28} color={colors.accent} />
                 </View>
@@ -152,4 +170,8 @@ const styles = StyleSheet.create({
   inputRow: { flexDirection: "row", gap: 8, alignItems: "flex-end", paddingHorizontal: 16, paddingBottom: 10, paddingTop: 6 },
   input: { flex: 1, minHeight: 46, maxHeight: 140, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, fontSize: 15, color: colors.textPrimary },
   sendBtn: { width: 46, height: 46, borderRadius: 999, backgroundColor: colors.black, alignItems: "center", justifyContent: "center" },
+  insightCard: { width: "100%", padding: 16, borderRadius: 20, backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accent, marginBottom: 20 },
+  insightHeader: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 },
+  insightLabel: { fontSize: 10, fontWeight: "900", color: colors.accent, letterSpacing: 1.5 },
+  insightText: { fontSize: 14, color: colors.textPrimary, fontWeight: "600", lineHeight: 20 },
 });

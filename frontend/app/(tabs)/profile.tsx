@@ -28,6 +28,10 @@ export default function ProfileScreen() {
   const [famModal, setFamModal] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [feedbackModal, setFeedbackModal] = useState(false);
+  const [feedbackText, setFeedbackText] = useState("");
+  const [feedbackCategory, setFeedbackCategory] = useState<"bug" | "feature" | "praise" | "other">("other");
+  const [feedbackSending, setFeedbackSending] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -268,6 +272,7 @@ export default function ProfileScreen() {
         </Section>
 
         <Section title="Account">
+          <Row icon="chatbox-outline" label="Send feedback" testID="profile-feedback" onPress={() => setFeedbackModal(true)} />
           <Row icon="log-out-outline" label="Sign out" onPress={onSignOut} testID="profile-signout" danger />
         </Section>
 
@@ -327,6 +332,67 @@ export default function ProfileScreen() {
       </Modal>
 
       <PaywallModal visible={paywall} onClose={() => setPaywall(false)} onUpgrade={upgrade} loading={checkout} />
+
+      {/* Feedback modal */}
+      <Modal transparent visible={feedbackModal} animationType="fade" onRequestClose={() => setFeedbackModal(false)}>
+        <View style={styles.modalBg}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Send feedback</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 13, marginBottom: 12 }}>
+              Tell us what{"\u2019"}s working, what{"\u2019"}s not, or what you want next.
+            </Text>
+            <View style={{ flexDirection: "row", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
+              {(["bug", "feature", "praise", "other"] as const).map((c) => (
+                <TouchableOpacity
+                  key={c}
+                  onPress={() => setFeedbackCategory(c)}
+                  style={[
+                    { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+                    feedbackCategory === c && { backgroundColor: colors.black, borderColor: colors.black },
+                  ]}
+                  testID={`feedback-cat-${c}`}
+                >
+                  <Text style={{ fontWeight: "800", fontSize: 12, textTransform: "capitalize", color: feedbackCategory === c ? colors.white : colors.textPrimary }}>{c}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={feedbackText}
+              onChangeText={setFeedbackText}
+              placeholder="Type your feedback…"
+              placeholderTextColor={colors.textTertiary}
+              multiline
+              style={[styles.modalInput, { height: 120, textAlignVertical: "top", fontSize: 14, fontWeight: "500", paddingTop: 14 }]}
+              testID="feedback-input"
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity style={styles.modalCancel} onPress={() => setFeedbackModal(false)}>
+                <Text style={{ fontWeight: "800", color: colors.textPrimary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.modalSave}
+                disabled={feedbackSending || feedbackText.trim().length < 3}
+                onPress={async () => {
+                  setFeedbackSending(true);
+                  try {
+                    await api.post("/feedback/submit", { category: feedbackCategory, message: feedbackText });
+                    setFeedbackModal(false);
+                    setFeedbackText("");
+                    Alert.alert("Thanks!", "Your feedback helps us improve Nutriva.");
+                  } catch (e: any) {
+                    Alert.alert("Could not send", e?.response?.data?.detail || "Try again");
+                  } finally {
+                    setFeedbackSending(false);
+                  }
+                }}
+                testID="feedback-submit-btn"
+              >
+                {feedbackSending ? <ActivityIndicator color={colors.white} /> : <Text style={{ fontWeight: "800", color: colors.white }}>Send</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

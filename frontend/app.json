@@ -72,8 +72,7 @@
           "resizeMode": "contain",
           "backgroundColor": "#FFFFFF"
         }
-      ],
-      "react-native-iap"
+      ]
     ],
     "experiments": {
       "typedRoutes": true

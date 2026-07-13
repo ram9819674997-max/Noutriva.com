@@ -192,7 +192,9 @@ export default function Home() {
         ) : (
           <View style={{ gap: 10 }}>
             {meals.slice(0, 6).map((m) => (
-              <MealRow key={m.meal_id} meal={m} />
+              <TouchableOpacity key={m.meal_id} onPress={() => router.push(`/meal/${m.meal_id}`)} activeOpacity={0.85}>
+                <MealRow meal={m} />
+              </TouchableOpacity>
             ))}
           </View>
         )}

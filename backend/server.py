@@ -376,6 +376,8 @@ async def startup():
     await db.families.create_index("code", unique=True)
     await db.families.create_index("family_id", unique=True)
     await db.payment_sessions.create_index("session_id", unique=True)
+    await db.favorites.create_index([("user_id", 1), ("created_at", -1)])
+    await db.feedback.create_index([("user_id", 1), ("created_at", -1)])
     logger.info("Nutriva startup complete")
 
 
@@ -652,6 +654,102 @@ async def list_meals(day: Optional[str] = None, limit: int = 100, user: dict = D
 @api.delete("/meals/{meal_id}")
 async def delete_meal(meal_id: str, user: dict = Depends(current_user)):
     r = await db.meals.delete_one({"meal_id": meal_id, "user_id": user["user_id"]})
+    return {"ok": r.deleted_count > 0}
+
+
+class MealUpdateInput(BaseModel):
+    title: Optional[str] = None
+    meal_type: Optional[Literal["breakfast", "lunch", "dinner", "snack"]] = None
+    calories: Optional[float] = None
+    protein_g: Optional[float] = None
+    carbs_g: Optional[float] = None
+    fat_g: Optional[float] = None
+    portion: Optional[str] = None
+
+
+@api.patch("/meals/{meal_id}")
+async def update_meal(meal_id: str, inp: MealUpdateInput, user: dict = Depends(current_user)):
+    update = inp.dict(exclude_none=True)
+    if not update:
+        return {"ok": True}
+    update["updated_at"] = datetime.now(timezone.utc)
+    r = await db.meals.update_one({"meal_id": meal_id, "user_id": user["user_id"]}, {"$set": update})
+    if r.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Meal not found")
+    return {"ok": True}
+
+
+@api.get("/meals/{meal_id}")
+async def get_meal(meal_id: str, user: dict = Depends(current_user)):
+    m = await db.meals.find_one({"meal_id": meal_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not m:
+        raise HTTPException(status_code=404, detail="Meal not found")
+    if isinstance(m.get("logged_at"), datetime):
+        m["logged_at"] = m["logged_at"].isoformat()
+    return m
+
+
+@api.post("/meals/{meal_id}/duplicate")
+async def duplicate_meal(meal_id: str, user: dict = Depends(current_user)):
+    src = await db.meals.find_one({"meal_id": meal_id, "user_id": user["user_id"]}, {"_id": 0})
+    if not src:
+        raise HTTPException(status_code=404, detail="Meal not found")
+    now = datetime.now(timezone.utc)
+    new_id = "meal_" + uuid.uuid4().hex[:12]
+    doc = {**src, "meal_id": new_id, "logged_at": now, "day": _day_key(now)}
+    doc.pop("updated_at", None)
+    await db.meals.insert_one(doc)
+    doc.pop("_id", None)
+    doc["logged_at"] = now.isoformat()
+    return {"ok": True, "meal": doc}
+
+
+# ---- Favourite meals ----
+class FavoriteInput(BaseModel):
+    title: str
+    calories: float
+    protein_g: float
+    carbs_g: float
+    fat_g: float
+    portion: Optional[str] = None
+    foods: Optional[List[dict]] = None
+
+
+@api.post("/meals/favorites")
+async def add_favorite(inp: FavoriteInput, user: dict = Depends(current_user)):
+    fav_id = "fav_" + uuid.uuid4().hex[:10]
+    doc = {
+        "fav_id": fav_id,
+        "user_id": user["user_id"],
+        "title": inp.title,
+        "calories": inp.calories,
+        "protein_g": inp.protein_g,
+        "carbs_g": inp.carbs_g,
+        "fat_g": inp.fat_g,
+        "portion": inp.portion,
+        "foods": inp.foods or [],
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.favorites.insert_one(doc)
+    doc.pop("_id", None)
+    doc["created_at"] = doc["created_at"].isoformat()
+    return {"ok": True, "favorite": doc}
+
+
+@api.get("/meals/favorites/list")
+async def list_favorites(user: dict = Depends(current_user)):
+    cur = db.favorites.find({"user_id": user["user_id"]}, {"_id": 0}).sort("created_at", -1)
+    items = []
+    async for f in cur:
+        if isinstance(f.get("created_at"), datetime):
+            f["created_at"] = f["created_at"].isoformat()
+        items.append(f)
+    return {"favorites": items}
+
+
+@api.delete("/meals/favorites/{fav_id}")
+async def delete_favorite(fav_id: str, user: dict = Depends(current_user)):
+    r = await db.favorites.delete_one({"fav_id": fav_id, "user_id": user["user_id"]})
     return {"ok": r.deleted_count > 0}
 
 
@@ -2032,6 +2130,94 @@ async def grocery_reset(user: dict = Depends(current_user)):
         upsert=True,
     )
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# Weekly AI insight (Gemini summary of last 7 days for the Coach tab)
+# ---------------------------------------------------------------------------
+INSIGHT_SYSTEM = """You are Nutriva's AI insights writer. Given a user's last-7-day nutrition summary + their profile, write ONE friendly, actionable insight in <=45 words. Highlight one positive win + one specific, small improvement. Avoid medical claims."""
+
+
+@api.get("/coach/weekly-insight")
+async def weekly_insight(user: dict = Depends(current_user)):
+    if not EMERGENT_LLM_KEY:
+        raise HTTPException(status_code=500, detail="LLM key not configured")
+    # Reuse progress summary logic
+    today = datetime.now(timezone.utc).date()
+    start_dt = datetime.combine(today - timedelta(days=6), datetime.min.time(), tzinfo=timezone.utc)
+    cur = db.meals.find(
+        {"user_id": user["user_id"], "logged_at": {"$gte": start_dt}},
+        {"_id": 0, "day": 1, "calories": 1, "protein_g": 1, "carbs_g": 1, "fat_g": 1},
+    )
+    per_day: dict = {}
+    async for m in cur:
+        d = m.get("day") or _day_key(datetime.now(timezone.utc))
+        agg = per_day.setdefault(d, {"calories": 0.0, "protein_g": 0.0})
+        agg["calories"] += m.get("calories", 0) or 0
+        agg["protein_g"] += m.get("protein_g", 0) or 0
+
+    total_days = 7
+    logged_days = sum(1 for v in per_day.values() if v["calories"] > 0)
+    avg_cal = round(sum(v["calories"] for v in per_day.values()) / max(1, total_days), 0)
+    avg_prot = round(sum(v["protein_g"] for v in per_day.values()) / max(1, total_days), 0)
+
+    profile = await db.profiles.find_one({"user_id": user["user_id"]}, {"_id": 0}) or {}
+    cal_goal = profile.get("daily_calories", 2000) or 2000
+    protein_goal = profile.get("daily_protein_g", 120) or 120
+    goal = profile.get("goal", "maintain")
+    diet = profile.get("diet", "none")
+
+    if logged_days == 0:
+        return {"insight": "You haven't logged any meals this week yet. Snap or voice-log your next meal to get personalized guidance!", "logged_days": 0}
+
+    prompt = (
+        f"User goal: {goal}, diet: {diet}. "
+        f"Last 7 days: logged {logged_days}/7 days, avg {avg_cal} cal/day (goal {cal_goal}), "
+        f"avg protein {avg_prot}g/day (goal {protein_goal}g). "
+        f"Write a warm 1-2 sentence insight with one win + one small next step."
+    )
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"insight-{user['user_id']}-{uuid.uuid4().hex[:6]}",
+            system_message=INSIGHT_SYSTEM,
+        ).with_model(GEMINI_PROVIDER, GEMINI_MODEL)
+        raw = await chat.send_message(UserMessage(text=prompt))
+        insight = raw if isinstance(raw, str) else str(raw)
+        insight = insight.strip().strip('"').strip()
+        if len(insight) > 400:
+            insight = insight[:400].rsplit(" ", 1)[0] + "…"
+    except Exception as e:
+        logger.exception("Weekly insight LLM error")
+        insight = f"You logged {logged_days}/7 days this week — great consistency! Try adding one high-protein snack to hit your macros."
+    return {"insight": insight, "logged_days": logged_days, "avg_calories": avg_cal, "avg_protein_g": avg_prot}
+
+
+# ---------------------------------------------------------------------------
+# Feedback / Support
+# ---------------------------------------------------------------------------
+class FeedbackInput(BaseModel):
+    category: Literal["bug", "feature", "praise", "other"] = "other"
+    message: str
+    rating: Optional[int] = None  # 1-5
+
+
+@api.post("/feedback/submit")
+async def submit_feedback(inp: FeedbackInput, user: dict = Depends(current_user)):
+    if not inp.message or len(inp.message.strip()) < 3:
+        raise HTTPException(status_code=400, detail="Message too short")
+    doc = {
+        "ticket_id": "fb_" + uuid.uuid4().hex[:12],
+        "user_id": user["user_id"],
+        "user_email": user.get("email"),
+        "category": inp.category,
+        "message": inp.message.strip()[:2000],
+        "rating": max(1, min(5, inp.rating)) if inp.rating else None,
+        "created_at": datetime.now(timezone.utc),
+        "status": "open",
+    }
+    await db.feedback.insert_one(doc)
+    return {"ok": True, "ticket_id": doc["ticket_id"]}
 
 
 # ---------------------------------------------------------------------------
