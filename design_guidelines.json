@@ -1,0 +1,171 @@
+{
+  "brand": {
+    "name": "Nutriva",
+    "theme_preference": "light_theme_default",
+    "design_philosophy": "Monochrome-first minimalist aesthetic with stark high-contrast boundaries. Black, white, soft light gray, and a punchy electric orange for data/streaks. The app feels elite, surgical, and deeply personalized—borrowing the Swiss/Brutalist tech archetype with athletic intensity."
+  },
+  "colors": {
+    "background": "#FFFFFF",
+    "surface": "#F7F7F7",
+    "surface_secondary": "#EFEFEF",
+    "primary": "#000000",
+    "primary_hover": "#222222",
+    "accent_orange": "#FF5E00",
+    "accent_orange_light": "#FFF0E5",
+    "text_primary": "#000000",
+    "text_secondary": "#6B6B6B",
+    "text_tertiary": "#A3A3A3",
+    "border_light": "#E5E5E5",
+    "border_dark": "#1A1A1A"
+  },
+  "typography": {
+    "font_family": "Satoshi",
+    "fallback_font": "Plus Jakarta Sans, sans-serif",
+    "scales": {
+      "h1_hero": "text-4xl font-black tracking-tight leading-tight",
+      "h2_section": "text-2xl font-bold tracking-tight",
+      "h3_card": "text-xl font-bold tracking-tight",
+      "body_large": "text-lg font-medium leading-relaxed",
+      "body_base": "text-base font-medium leading-normal",
+      "label_small": "text-sm font-semibold tracking-wide uppercase",
+      "tiny_meta": "text-xs font-medium text-gray-500"
+    },
+    "rules": "Never use Inter or Roboto. Headings must be tightly tracked. Labels must be uppercase and widely spaced. Center align massive headings in the onboarding wizard, but left-align dashboard content."
+  },
+  "spacing_and_layout": {
+    "container_padding": "px-6",
+    "section_gap": "gap-8",
+    "element_gap": "gap-4",
+    "border_radius": {
+      "card": "rounded-2xl",
+      "button": "rounded-full",
+      "chip": "rounded-full",
+      "input": "rounded-2xl"
+    },
+    "layout_rules": "Mobile-first view. Use generous padding. Elements should feel 'chunky' and easily tappable. No cramped lists. Use full-width cards with large corner radii (16px to 24px)."
+  },
+  "components": {
+    "ProgressBar": {
+      "placement": "Fixed at the top, directly below safe area",
+      "style": "h-1.5 w-full bg-gray-100 rounded-full overflow-hidden",
+      "fill": "bg-black transition-all duration-300 ease-out"
+    },
+    "StickyBottomCTA": {
+      "placement": "Fixed at the bottom of the screen",
+      "container": "p-6 bg-gradient-to-t from-white via-white to-transparent pb-safe",
+      "button": "w-full bg-black text-white py-4 rounded-full text-lg font-bold shadow-lg hover:-translate-y-1 transition-transform"
+    },
+    "SelectionCard": {
+      "default": "p-5 border-2 border-gray-100 rounded-2xl bg-white flex items-center justify-between transition-all",
+      "active": "border-black bg-gray-50 ring-1 ring-black/5",
+      "text": "text-lg font-bold"
+    },
+    "MacroRing": {
+      "style": "SVG circular progress indicator",
+      "track": "stroke-gray-100 stroke-[12px]",
+      "fill_calorie": "stroke-[#FF5E00] stroke-[12px] rounded-caps",
+      "fill_macro": "stroke-black stroke-[8px] rounded-caps",
+      "layout": "Use a large central ring for calories, surrounded by 3 smaller bento cards for Protein, Carbs, Fat."
+    },
+    "DataChip": {
+      "style": "px-4 py-2 rounded-full bg-gray-100 text-sm font-bold text-black border border-gray-200"
+    }
+  },
+  "onboarding_flow": {
+    "description": "25-screen wizard exactly matching the Cal AI reference PDF. All screens have a top progress bar, large centered heading, and a sticky black 'Continue' bottom button.",
+    "screens": [
+      {"step": 1, "name": "Welcome", "content": "Title: 'Calorie tracking made easy'. Subtitle: 'Get Started'."},
+      {"step": 2, "name": "Sex", "content": "Title: 'Choose your sex'. Subtitle: 'This helps personalize your experience.' Selection cards: Male, Female, Other."},
+      {"step": 3, "name": "Workout Frequency", "content": "Title: 'How many workouts per week?'. Cards: '0-2 Workouts now and then', '3-5 A few workouts per week', '6+ Dedicated athlete'."},
+      {"step": 4, "name": "Trust Signal 1", "content": "Title: 'Designed to help you stay on track'. Subtitle: '80% of users maintain their weight loss even 6 months later'. Graph illustration showing sustained success."},
+      {"step": 5, "name": "Height", "content": "Title: 'What is your height?'. Ruler/Scroll wheel input (ft/in)."},
+      {"step": 6, "name": "Weight", "content": "Title: 'What is your weight?'. Ruler/Scroll wheel input (lbs/kg)."},
+      {"step": 7, "name": "DOB", "content": "Title: 'When were you born?'. Date picker wheel."},
+      {"step": 8, "name": "Coach", "content": "Title: 'Do you currently work with a personal trainer or registered dietitian?'. Yes/No selection cards."},
+      {"step": 9, "name": "Goal", "content": "Title: 'What is your goal?'. Cards: Lose weight, Maintain weight, Gain weight."},
+      {"step": 10, "name": "Desired Weight", "content": "Title: 'What is your desired weight?'. Input scroll wheel."},
+      {"step": 11, "name": "Realistic Target", "content": "Title: 'Losing 11.0 lbs is a realistic target. It's not hard at all!'. Subtitle: '90% of users say change is obvious...'. UI: Success illustration."},
+      {"step": 12, "name": "Target Speed", "content": "Title: 'How fast do you want to reach your goal?'. Slider: Slow (1.7 lbs), Recommended, Fast. Highlight: 'Daily calorie goal: 911 cal'."},
+      {"step": 13, "name": "Projection Chart", "content": "Title: 'Lose twice as much weight with Nutriva vs on your own'. Line chart showing Nutriva vs Without Nutriva."},
+      {"step": 14, "name": "Obstacles", "content": "Title: 'What's stopping you from reaching your goals?'. Multi-select chips: 'Lack of consistency', 'Unhealthy eating habits', 'Busy schedule', etc."},
+      {"step": 15, "name": "Diet Preference", "content": "Title: 'Do you follow a specific diet?'. Cards: Whole-food focus, Keto, Vegan, None."},
+      {"step": 16, "name": "Accomplishments", "content": "Title: 'What would you like to accomplish?'. Cards: Eat and live healthier, Boost energy, Feel better about body."},
+      {"step": 17, "name": "Potential Confetti", "content": "Title: 'You have great potential to crush your goal'. Graph: 'Your weight transition... burn fat like crazy!'. UI: Confetti animation overlay."},
+      {"step": 18, "name": "Personalize Interstitial", "content": "Title: 'Thank you for trusting us!'. Subtitle: 'Now let's personalize Nutriva for you...'"},
+      {"step": 19, "name": "Add Calories Burned", "content": "Title: 'Add calories burned back to your daily goal?'. Yes/No toggle."},
+      {"step": 20, "name": "Rollover Calories", "content": "Title: 'Rollover extra calories to the next day?'. Card: 'Rollover up to 200 cals'."},
+      {"step": 21, "name": "Social Proof", "content": "Title: 'Join over 10 million people like you'. Subtitle: '300K+ App Ratings'. Show 2-3 testimonial cards."},
+      {"step": 22, "name": "Commitment", "content": "Title: 'Commit to your goal'. Subtitle: 'I am committed to losing 11 lbs by Aug 22...'. Action: 'Tap and hold to make your commitment' button."},
+      {"step": 23, "name": "Generating Plan", "content": "Title: 'Time to generate your custom plan!'. Subtitle: 'We're setting everything up for you...'. UI: Animated loading rings for Calories, Carbs, Fats, Protein."},
+      {"step": 24, "name": "Macros Results", "content": "Title: 'Lose 11 lbs by August 22'. Subtitle: 'Follow this plan to lose fat.'. UI: 4 macro cards summarizing the plan."},
+      {"step": 25, "name": "Benefits Comparison", "content": "Title: 'How to reach your goals:'. Comparison list (Without Nutriva vs With Nutriva). 'As seen in:' Logos row (Text-based: The Times, Entrepreneur)."},
+      {"step": 26, "name": "Sign In", "content": "Summary profile screen. Bottom buttons: 'Sign in with Google' and 'Sign in with Email'."}
+    ]
+  },
+  "app_layout": {
+    "BottomTabNavigation": {
+      "items": ["Home", "Diary", "Scan (Center FAB)", "Coach", "Profile"],
+      "style": "Fixed bottom bar, pure white background, black active icons, gray inactive icons. The 'Scan' button is a floating action button (FAB) elevated in the center, styled in black with a white camera icon."
+    },
+    "tabs": {
+      "Home": {
+        "layout": "Bento grid style. Top: Date selector. Center: Massive Calorie Progress Ring (Orange fill on light gray track) showing 'Calories Left'. Below: 3 smaller bento cards for Protein, Carbs, Fats with linear or circular progress bars. Bottom: 'Recently uploaded' meals list and 'Your fast in X hours' card."
+      },
+      "Diary": {
+        "layout": "Chronological list of logged meals. Sections for Breakfast, Lunch, Dinner, Snacks. Each item shows name, portion size, and calorie/macro breakdown."
+      },
+      "Scan": {
+        "layout": "Fullscreen camera view. Overlay bounding box. Bottom capture button. After capture: 'Gemini 3 Pro' analyzing animation -> Confirmation sheet showing recognized food and macros."
+      },
+      "Coach": {
+        "layout": "Conversational UI. Soft gray background. AI messages in white bubbles with black text, user messages in black bubbles with white text. Quick-action chips at bottom ('Suggest a dinner', 'Am I eating enough protein?')."
+      },
+      "Profile": {
+        "layout": "List view. User avatar, 'Edit Nutrition Goals', 'Weight History', 'Settings'. Simple minimalist rows with right chevrons."
+      }
+    }
+  },
+  "motion_and_micro_interactions": {
+    "screen_transitions": "Slide-in from right for onboarding flow. Smooth crossfade for tab switching.",
+    "button_press": "Scale down slightly (scale-95) on press to mimic physical tactile feedback.",
+    "rings": "Stroke-dashoffset animation taking 1.2 seconds with a cubic-bezier easing to fill the ring on dashboard load.",
+    "tap_and_hold": "Commitment button fills up with a darker color from left to right using framer-motion over 2 seconds."
+  },
+  "visual_enhancers": {
+    "shadows": {
+      "subtle": "shadow-[0_4px_20px_rgba(0,0,0,0.03)]",
+      "floating": "shadow-[0_12px_40px_rgba(0,0,0,0.08)]"
+    },
+    "borders": "Use 1px borders (border-gray-100) on all cards to maintain crisp 'surgical' boundaries against the pure white background."
+  },
+  "image_urls": {
+    "hero_food_placeholder": {
+      "url": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "description": "Minimalist healthy vegetable bowl, use for generic meal placeholders or empty states in Diary."
+    },
+    "lifestyle_runner": {
+      "url": "https://images.unsplash.com/photo-1727094141271-9bea5bc8c757?crop=entropy&cs=srgb&fm=jpg&q=85",
+      "description": "Man running outdoors. Use for 'Fitness & Workouts' group or onboarding imagery."
+    }
+  },
+  "instructions_to_main_agent": [
+    "Tech Stack constraint: Generate React components using Tailwind CSS classes. Use Framer Motion for the animated rings and tap-and-hold interactions.",
+    "Typography constraint: Apply Satoshi font family to the body. Strictly use `font-black` and `tracking-tight` for the massive H1 headers on the onboarding screens.",
+    "Color application: Exclusively use `#000000`, `#FFFFFF`, `#F7F7F7`, and `#FF5E00`. Do not introduce blues or greens. Success states (like checkmarks) should be black or orange.",
+    "Onboarding structural requirement: Every screen must be wrapped in a layout component that provides the sticky top progress bar and the sticky bottom CTA area. The content in between must be scrollable (`overflow-y-auto`).",
+    "Dashboard structural requirement: Ensure the rings are SVG-based, allowing `stroke-dasharray` animations.",
+    "Do not use generic Shadcn cards with thick borders; instead, use raw HTML `div` with `bg-white border border-gray-100 rounded-2xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.03)]` for the crisp, high-end Cal AI aesthetic."
+  ],
+  "UNIVERSAL GUIDELINES FOR MAIN AGENT": [
+    "Do not converge toward generic outputs. Avoid 'AI slop' aesthetics like unnecessary full-screen gradients or standard blue SaaS colors.",
+    "Create depth through layered design elements with precise z-index hierarchy and subtle shadows.",
+    "Never apply universal transition (`transition: all`). Always add transitions for specific properties (e.g., `transition-transform`, `transition-colors`).",
+    "Never center align the app container text globally (`text-align: center`). Keep dense data left-aligned for readability.",
+    "Always use modern button styles (pill-shaped, `rounded-full`) with interaction animations.",
+    "Every interaction needs micro-animations (hover states, active states).",
+    "Use 2-3x more spacing than feels comfortable. Cramped designs look cheap.",
+    "All interactive and key informational elements MUST include a `data-testid` attribute (e.g., `data-testid=\"onboarding-continue-button\"`).",
+    "Use `lucide-react` for iconography. Keep stroke widths consistent (e.g., `strokeWidth={2}`).",
+    "Do not use transparent backgrounds on elements where content scrolls beneath them; always use solid colors or intense `backdrop-blur-xl`."
+  ]
+}
