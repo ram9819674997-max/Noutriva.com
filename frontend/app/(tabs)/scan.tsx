@@ -1,5 +1,5 @@
-import React, { useState, useRef, useEffect } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Image, TextInput, Alert, Modal, Platform } from "react-native";
+import React, { useState, useRef, useEffect, useMemo } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, ScrollView, ActivityIndicator, Image, TextInput, Alert, Modal, Platform, PanResponder } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -79,7 +79,50 @@ export default function Scan() {
   const [photoCamOpen, setPhotoCamOpen] = useState(false);
   const [photoCamFacing, setPhotoCamFacing] = useState<CameraType>("back");
   const [capturing, setCapturing] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [zoom, setZoom] = useState(0); // 0..1
+  const [sliderWidth, setSliderWidth] = useState(0);
   const photoCamRef = useRef<CameraView | null>(null);
+  const zoomRef = useRef(0);
+
+  // Reset transient camera state whenever the modal opens/closes
+  useEffect(() => {
+    if (!photoCamOpen) {
+      setTorchOn(false);
+      setZoom(0);
+      zoomRef.current = 0;
+    }
+  }, [photoCamOpen]);
+
+  const zoomPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: (e) => {
+          if (!sliderWidth) return;
+          const x = e.nativeEvent.locationX;
+          const next = Math.max(0, Math.min(1, x / sliderWidth));
+          zoomRef.current = next;
+          setZoom(next);
+        },
+        onPanResponderMove: (_e, g) => {
+          if (!sliderWidth) return;
+          // Use accumulated dx from initial location; simpler: use moveX relative to slider left
+          const dx = g.dx;
+          // But we need slider's absolute left. Track relative via ref instead:
+          const next = Math.max(0, Math.min(1, zoomRef.current + dx / sliderWidth));
+          setZoom(next);
+        },
+        onPanResponderRelease: (_e, g) => {
+          if (!sliderWidth) return;
+          const finalVal = Math.max(0, Math.min(1, zoomRef.current + g.dx / sliderWidth));
+          zoomRef.current = finalVal;
+          setZoom(finalVal);
+        },
+      }),
+    [sliderWidth]
+  );
 
   const pick = async (from: "camera" | "gallery") => {
     reset();
@@ -471,16 +514,58 @@ export default function Scan() {
             ref={photoCamRef}
             style={{ flex: 1 }}
             facing={photoCamFacing}
+            enableTorch={torchOn}
+            zoom={zoom}
           />
           <View style={styles.photoCamGuideWrap} pointerEvents="none">
             <View style={styles.photoCamGuideFrame} />
             <Text style={styles.photoCamGuideText}>Center your plate in the frame</Text>
           </View>
-          <SafeAreaView edges={["top"]} style={styles.scannerTopBar}>
+
+          <SafeAreaView edges={["top"]} style={styles.photoCamTopBar}>
             <TouchableOpacity onPress={() => setPhotoCamOpen(false)} style={styles.scannerClose} testID="scan-photo-close">
               <Ionicons name="close" size={26} color={colors.white} />
             </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setTorchOn((v) => !v)}
+              style={[styles.scannerClose, torchOn && styles.torchOn]}
+              testID="scan-photo-torch"
+              accessibilityLabel="Toggle torch"
+            >
+              <Ionicons name={torchOn ? "flashlight" : "flashlight-outline"} size={22} color={torchOn ? colors.black : colors.white} />
+            </TouchableOpacity>
           </SafeAreaView>
+
+          {/* Zoom slider (drag) */}
+          <View style={styles.zoomWrap} pointerEvents="box-none">
+            <View style={styles.zoomLabelPill} testID="scan-photo-zoom-label">
+              <Text style={styles.zoomLabelText}>{(1 + zoom * 4).toFixed(1)}x</Text>
+            </View>
+            <View
+              style={styles.zoomTrack}
+              onLayout={(e) => setSliderWidth(e.nativeEvent.layout.width)}
+              {...zoomPanResponder.panHandlers}
+              testID="scan-photo-zoom-slider"
+            >
+              <View style={[styles.zoomFill, { width: `${zoom * 100}%` }]} />
+              <View style={[styles.zoomThumb, { left: `${zoom * 100}%` }]} />
+            </View>
+            <View style={styles.zoomTicksRow}>
+              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  onPress={() => { zoomRef.current = t; setZoom(t); }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  testID={`scan-photo-zoom-${t}`}
+                >
+                  <Text style={[styles.zoomTickText, Math.abs(zoom - t) < 0.03 && styles.zoomTickActive]}>
+                    {(1 + t * 4).toFixed(t === 0 ? 0 : 1)}x
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
           <SafeAreaView edges={["bottom"]} style={styles.photoCamBottomBar}>
             <TouchableOpacity
               onPress={() => setPhotoCamFacing((f) => (f === "back" ? "front" : "back"))}
@@ -661,9 +746,20 @@ const styles = StyleSheet.create({
   scannerHint: { color: colors.white, marginTop: 16, fontWeight: "800", fontSize: 13 },
   scannerTopBar: { position: "absolute", top: 0, left: 0, right: 0, alignItems: "flex-end", padding: 12 },
   scannerClose: { width: 40, height: 40, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.6)", alignItems: "center", justifyContent: "center" },
-  photoCamGuideWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 140, alignItems: "center", justifyContent: "center" },
+  photoCamGuideWrap: { position: "absolute", left: 0, right: 0, top: 0, bottom: 200, alignItems: "center", justifyContent: "center" },
   photoCamGuideFrame: { width: 280, height: 280, borderWidth: 3, borderColor: "rgba(255,255,255,0.85)", borderRadius: 28 },
   photoCamGuideText: { color: colors.white, marginTop: 16, fontWeight: "800", fontSize: 13, textShadowColor: "rgba(0,0,0,0.6)", textShadowRadius: 4 },
+  photoCamTopBar: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 12, paddingVertical: 8 },
+  torchOn: { backgroundColor: "#FFD54F" },
+  zoomWrap: { position: "absolute", left: 24, right: 24, bottom: 140, alignItems: "center" },
+  zoomLabelPill: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: "rgba(0,0,0,0.6)", marginBottom: 8 },
+  zoomLabelText: { color: colors.white, fontWeight: "900", fontSize: 12, letterSpacing: 0.5 },
+  zoomTrack: { width: "100%", height: 28, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.18)", justifyContent: "center", paddingHorizontal: 2 },
+  zoomFill: { position: "absolute", left: 0, top: 0, bottom: 0, backgroundColor: "rgba(255,94,0,0.55)", borderRadius: 999 },
+  zoomThumb: { position: "absolute", width: 22, height: 22, borderRadius: 999, backgroundColor: colors.white, top: 3, marginLeft: -11, borderWidth: 2, borderColor: colors.accent },
+  zoomTicksRow: { flexDirection: "row", justifyContent: "space-between", alignSelf: "stretch", marginTop: 6, paddingHorizontal: 2 },
+  zoomTickText: { color: "rgba(255,255,255,0.75)", fontWeight: "800", fontSize: 11 },
+  zoomTickActive: { color: colors.accent },
   photoCamBottomBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-around", paddingHorizontal: 30, paddingVertical: 20, backgroundColor: "rgba(0,0,0,0.55)" },
   photoCamSideBtn: { width: 52, height: 52, borderRadius: 999, backgroundColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center" },
   photoCamShutter: { width: 78, height: 78, borderRadius: 999, backgroundColor: colors.white, alignItems: "center", justifyContent: "center", borderWidth: 4, borderColor: "rgba(255,255,255,0.4)" },

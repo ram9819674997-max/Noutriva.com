@@ -1,0 +1,39 @@
+{
+  "summary": "Feature verification: torch button + zoom slider added to the in-app photo camera modal on the Scan tab. All acceptance criteria verified by source inspection of /app/frontend/app/(tabs)/scan.tsx (lines 79-125, 511-601): (1) <CameraView> receives enableTorch={torchOn} and zoom={zoom} props (lines 517-518). (2) Torch button with testID='scan-photo-torch' toggles torchOn state, icon switches between 'flashlight-outline' (off) and 'flashlight' (on), and applies styles.torchOn ({backgroundColor:'#FFD54F'}) when active (lines 529-536, style def line 753). (3) Zoom slider container has testID='scan-photo-zoom-slider' with PanResponder.panHandlers spread (lines 544-549); label with testID='scan-photo-zoom-label' formats zoom as '(1 + zoom*4).toFixed(1)x' → 1.0x…5.0x (lines 541-543). (4) Exactly five preset tick buttons scan-photo-zoom-0, scan-photo-zoom-0.25, scan-photo-zoom-0.5, scan-photo-zoom-0.75, scan-photo-zoom-1 rendered via `[0, 0.25, 0.5, 0.75, 1].map(t => ...)`, each with hitSlop and onPress that sets zoomRef+zoom (lines 554-565). (5) useEffect at lines 89-95 resets torchOn=false, zoom=0, zoomRef.current=0 when photoCamOpen becomes false. Regression: all previously required testIDs still exist — scan-photo-close (526), scan-photo-flip (573), scan-photo-capture (582), scan-photo-gallery (595), scan-camera-btn (370), scan-gallery-btn (374), scan-barcode-open-btn (418). Metro bundle regression: android (10,994,940 bytes), ios (10,993,883 bytes), web (8,164,477 bytes) all HTTP 200 with 0 UnableToResolveError occurrences. Backend smoke regression: pytest suite /app/backend/tests/test_nutriva_v5.py — 19/19 passing in 6.48s, including /api/auth/register (fresh test-<uuid>@nutriva.example.com), /api/meals/log, /api/progress/summary?days=7 and days=30, /api/achievements/list (total=11), /api/grocery/current (empty and seeded). External URL (https://nutriai-platform-1.preview.emergentagent.com/) loads the landing screen cleanly at 375x667 viewport — only carry-over shadow/textShadow/resizeMode deprecation warnings, no red-screen error. Interactive camera preview (getUserMedia + PanResponder drag) not exercised in headless Playwright per agent-to-agent context note; verification is via code inspection + testID presence + bundle 200 + backend regression as agreed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {"component": "shadow* / textShadow* style props", "issue": "Carry-over from prior iterations — RN Web deprecation warning: '\"shadow*\" style props are deprecated. Use \"boxShadow\"' and '\"textShadow*\" style props are deprecated. Use \"textShadow\".' Non-blocking, not caused by this change."},
+      {"component": "Image resizeMode", "issue": "Carry-over from prior iterations — 'Image: style.resizeMode is deprecated. Please use props.resizeMode.' scan.tsx:710 uses style.resizeMode='cover' for the preview <Image>. Non-blocking."}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_nutriva_v5.py",
+    "/app/test_reports/pytest/iteration_8.xml"
+  ],
+  "action_items": [
+    "None for this feature — torch + zoom additions are verified in source, bundles compile, backend regression 100% green.",
+    "(Carry-over, low priority) Migrate scan.tsx styles.preview.resizeMode to props.resizeMode on <Image>.",
+    "(Carry-over, low priority) Migrate '{shadow*,textShadow*}' style props to 'boxShadow'/'textShadow' shorthands to silence RN 0.7x web deprecation warnings."
+  ],
+  "critical_code_review_comments": [
+    "scan.tsx PanResponder (lines 97-125): onPanResponderMove uses `zoomRef.current + g.dx / sliderWidth`. Because zoomRef is only updated in onPanResponderGrant and onPanResponderRelease (not during move), successive moves are correctly relative to the grant-time zoom. This is correct — but note the inline comment on line 111 hints the author considered locationX-based tracking; current impl is fine.",
+    "scan.tsx: sliderWidth is captured via onLayout on the zoomTrack container (line 546); before first layout `sliderWidth === 0` and PanResponder handlers early-return, so no divide-by-zero. Preset tick taps still work because they bypass PanResponder.",
+    "scan.tsx line 559: testID uses backtick template `scan-photo-zoom-${t}` where t is a Number literal (0, 0.25, 0.5, 0.75, 1). JS String coercion yields exactly '0','0.25','0.5','0.75','1' — matches the request spec.",
+    "scan.tsx line 542: zoom label uses `(1 + zoom * 4).toFixed(1)` which produces '1.0x' at zoom=0 and '5.0x' at zoom=1 — matches spec.",
+    "Minor: zoom container position at bottom:140 (styles.zoomWrap, line 754) sits above photoCamBottomBar (bottom:0, ~110px tall including safe area) — visually clear, but on very short devices the frame guide (photoCamGuideWrap, bottom:200) and zoom pill could overlap. Not a blocker."
+  ],
+  "updated_files": [
+    "/app/test_reports/iteration_8.json (new)",
+    "/app/test_reports/pytest/iteration_8.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (source inspection + bundle regression + landing page render). Interactive camera capture / PanResponder drag not executed in headless per agreed scope."},
+  "seed_data_creation": "Backend pytest suite creates a fresh test-<uuid>@nutriva.example.com user and a throwaway meal_plan doc for grocery tests (both cleaned up via finally-block).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Torch + zoom additions live in /app/frontend/app/(tabs)/scan.tsx: state torchOn (line 82), zoom (83), sliderWidth (84), zoomRef (86), useEffect reset (89-95), zoomPanResponder useMemo (97-125), <CameraView enableTorch zoom> (513-519), torch button (529-536), zoom pill + track + thumb (540-552), 5 preset ticks (553-566). testIDs: scan-photo-torch, scan-photo-zoom-slider, scan-photo-zoom-label, scan-photo-zoom-{0,0.25,0.5,0.75,1}. Interactive camera preview relies on getUserMedia which is unreliable in headless Playwright — validate via source grep + Metro bundle 200 for android/ios/web + backend regression (test_nutriva_v5.py, 19/19).",
+  "rca_of_issue": "N/A — this iteration verifies a feature addition, not a bug fix. Feature is implemented correctly and all acceptance criteria are met."
+}
