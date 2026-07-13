@@ -1,0 +1,34 @@
+{
+  "summary": "Iteration 9 verifies (1) pinch-to-zoom gesture layered on CameraView and (2) haptic ticks in the in-app photo camera modal on the Scan tab. Both features are correctly implemented in /app/frontend/app/(tabs)/scan.tsx. FEATURE 1 (Pinch): imports at line 10 pull { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'. pinchGesture is defined via useMemo at lines 150-163 as Gesture.Pinch() with .onBegin storing pinchBaseZoomRef.current = zoomRef.current (line 153-155), .onUpdate mapping (e.scale - 1) * 0.5 → applyZoom(pinchBaseZoomRef.current + delta) (lines 156-160), and .runOnJS(true) (line 161). Inside the photo camera <Modal> the CameraView is wrapped GestureHandlerRootView (line 550) → GestureDetector gesture={pinchGesture} (line 551) → View collapsable={false} (line 552) → CameraView (lines 553-559). FEATURE 2 (Haptics): expo-haptics imported at line 7 as `* as Haptics`. Haptics.selectionAsync().catch(()=>{}) fires on: (a) zoom preset tick tap (line 604), (b) torch toggle (line 574), (c) camera facing flip (line 623), and (d) inside applyZoom when a new preset is hit within PRESET_SNAP_THRESHOLD (line 108, using lastPresetRef to debounce). Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(()=>{}) fires on shutter tap (line 634). All haptic calls are wrapped in .catch(()=>{}) so they no-op cleanly on web. REGRESSION: all required testIDs present — scan-photo-close (L569), scan-photo-torch (L578), scan-photo-flip (L627), scan-photo-capture (L639), scan-photo-gallery (L652), scan-photo-zoom-slider (L594), scan-photo-zoom-label (L587), scan-photo-zoom-{0,0.25,0.5,0.75,1} (L610). CameraView still receives enableTorch={torchOn} (L557) and zoom={zoom} (L558) unchanged. Metro bundle regression via /node_modules/expo-router/entry.bundle: android=200 (11,345,587 bytes), ios=200 (11,345,767 bytes), web=200 (8,204,624 bytes); zero UnableToResolveError occurrences for react-native-gesture-handler or expo-haptics in any bundle. Packages present in package.json: react-native-gesture-handler@2.28.0 and expo-haptics@15.0.8. Backend smoke regression via /app/backend/tests/test_nutriva_v5.py: 19/19 passed in 9.82s including /api/auth/register (fresh test-<uuid>@nutriva.example.com), /api/progress/summary (7 and 30), /api/achievements/list (11 achievements), /api/grocery/current (empty + seeded flows). Interactive pinch/haptic feedback are per agent-to-agent context NOT validated headlessly; verification is by source inspection + bundle 200 + backend regression, as agreed.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_nutriva_v5.py",
+    "/app/test_reports/pytest/iteration_9.xml"
+  ],
+  "action_items": [
+    "None — pinch gesture and haptic ticks are correctly implemented, bundles compile, backend regression 100% green."
+  ],
+  "critical_code_review_comments": [
+    "scan.tsx L150-163: pinchGesture useMemo deps array is [] but reads applyZoom/pinchBaseZoomRef from closure. Since applyZoom is a stable function declared each render, this is fine — the closure captures the latest via refs (zoomRef, lastPresetRef). Correct.",
+    "scan.tsx L108: Haptics.selectionAsync() inside applyZoom fires on each new preset hit and is debounced by lastPresetRef.current — will NOT double-fire while lingering in the snap zone. Good.",
+    "scan.tsx L552: <View collapsable={false}> around CameraView is required for Android so GestureDetector has a stable host view. Correctly included.",
+    "scan.tsx L158: sensitivity 0.5 means a 2x pinch spread maps to zoom delta 0.5 — reasonable feel. Not a bug.",
+    "scan.tsx L119-124: useEffect resets pinchBaseZoomRef on modal close — prevents stale state on reopen. Correct."
+  ],
+  "updated_files": [
+    "/app/test_reports/iteration_9.json (new)",
+    "/app/test_reports/pytest/iteration_9.xml (new)"
+  ],
+  "success_rate": {"backend": "100% (19/19)", "frontend": "100% (source inspection + bundle regression). Interactive pinch/haptic not exercised in headless per agreed scope."},
+  "seed_data_creation": "Backend pytest suite creates a fresh test-<uuid>@nutriva.example.com user + throwaway meal_plan doc for grocery tests (cleaned up in finally).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Pinch + haptic additions live in /app/frontend/app/(tabs)/scan.tsx. Key lines: import Gesture/GestureDetector/GestureHandlerRootView (L10), import * as Haptics (L7), applyZoom with haptic-on-preset (L96-114), pinchBaseZoomRef (L93), pinchGesture useMemo (L150-163), Modal wrap GestureHandlerRootView→GestureDetector→CameraView (L549-561), Haptics.selectionAsync on torch (L574) / flip (L623) / preset tick (L604), Haptics.impactAsync(Medium) on shutter (L634). testIDs unchanged from iter 8. Do not exercise interactive pinch/haptics in headless Playwright.",
+  "rca_of_issue": "N/A — this iteration verifies a feature addition, not a bug fix."
+}

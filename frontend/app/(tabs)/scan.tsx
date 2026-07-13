@@ -4,10 +4,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import * as Haptics from "expo-haptics";
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera";
 import { AudioModule, useAudioRecorder, RecordingPresets } from "expo-audio";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import { colors } from "@/src/theme";
 import api, { BASE_URL, getToken } from "@/src/lib/api";
+
+const ZOOM_PRESETS = [0, 0.25, 0.5, 0.75, 1] as const;
+const PRESET_SNAP_THRESHOLD = 0.03;
 
 type RecognizedFood = { name: string; portion: string; calories: number; protein_g: number; carbs_g: number; fat_g: number };
 type Recognized = {
@@ -84,6 +89,29 @@ export default function Scan() {
   const [sliderWidth, setSliderWidth] = useState(0);
   const photoCamRef = useRef<CameraView | null>(null);
   const zoomRef = useRef(0);
+  const lastPresetRef = useRef<number>(-1);
+  const pinchBaseZoomRef = useRef(0);
+
+  // Fire a subtle haptic tick when zoom crosses (or lands on) a preset
+  const applyZoom = (next: number) => {
+    const clamped = Math.max(0, Math.min(1, next));
+    // Detect closest preset within threshold
+    let hitPreset = -1;
+    for (let i = 0; i < ZOOM_PRESETS.length; i++) {
+      if (Math.abs(clamped - ZOOM_PRESETS[i]) < PRESET_SNAP_THRESHOLD) {
+        hitPreset = i;
+        break;
+      }
+    }
+    if (hitPreset !== -1 && hitPreset !== lastPresetRef.current) {
+      lastPresetRef.current = hitPreset;
+      Haptics.selectionAsync().catch(() => {});
+    } else if (hitPreset === -1) {
+      lastPresetRef.current = -1;
+    }
+    zoomRef.current = clamped;
+    setZoom(clamped);
+  };
 
   // Reset transient camera state whenever the modal opens/closes
   useEffect(() => {
@@ -91,6 +119,8 @@ export default function Scan() {
       setTorchOn(false);
       setZoom(0);
       zoomRef.current = 0;
+      lastPresetRef.current = -1;
+      pinchBaseZoomRef.current = 0;
     }
   }, [photoCamOpen]);
 
@@ -102,26 +132,34 @@ export default function Scan() {
         onPanResponderGrant: (e) => {
           if (!sliderWidth) return;
           const x = e.nativeEvent.locationX;
-          const next = Math.max(0, Math.min(1, x / sliderWidth));
-          zoomRef.current = next;
-          setZoom(next);
+          applyZoom(x / sliderWidth);
         },
         onPanResponderMove: (_e, g) => {
           if (!sliderWidth) return;
-          // Use accumulated dx from initial location; simpler: use moveX relative to slider left
-          const dx = g.dx;
-          // But we need slider's absolute left. Track relative via ref instead:
-          const next = Math.max(0, Math.min(1, zoomRef.current + dx / sliderWidth));
-          setZoom(next);
+          applyZoom(zoomRef.current + g.dx / sliderWidth);
         },
         onPanResponderRelease: (_e, g) => {
           if (!sliderWidth) return;
-          const finalVal = Math.max(0, Math.min(1, zoomRef.current + g.dx / sliderWidth));
-          zoomRef.current = finalVal;
-          setZoom(finalVal);
+          applyZoom(zoomRef.current + g.dx / sliderWidth);
         },
       }),
     [sliderWidth]
+  );
+
+  // Pinch-to-zoom gesture on top of the CameraView. Maps scale 1..3 → zoom 0..1.
+  const pinchGesture = useMemo(
+    () =>
+      Gesture.Pinch()
+        .onBegin(() => {
+          pinchBaseZoomRef.current = zoomRef.current;
+        })
+        .onUpdate((e) => {
+          // scale > 1 → zoom in, scale < 1 → zoom out.
+          const delta = (e.scale - 1) * 0.5; // sensitivity
+          applyZoom(pinchBaseZoomRef.current + delta);
+        })
+        .runOnJS(true),
+    []
   );
 
   const pick = async (from: "camera" | "gallery") => {
@@ -509,17 +547,22 @@ export default function Scan() {
 
       {/* In-app photo camera modal */}
       <Modal visible={photoCamOpen} animationType="slide" onRequestClose={() => setPhotoCamOpen(false)}>
-        <View style={{ flex: 1, backgroundColor: colors.black }}>
-          <CameraView
-            ref={photoCamRef}
-            style={{ flex: 1 }}
-            facing={photoCamFacing}
-            enableTorch={torchOn}
-            zoom={zoom}
-          />
+        <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.black }}>
+          <GestureDetector gesture={pinchGesture}>
+            <View style={{ flex: 1 }} collapsable={false}>
+              <CameraView
+                ref={photoCamRef}
+                style={{ flex: 1 }}
+                facing={photoCamFacing}
+                enableTorch={torchOn}
+                zoom={zoom}
+              />
+            </View>
+          </GestureDetector>
+
           <View style={styles.photoCamGuideWrap} pointerEvents="none">
             <View style={styles.photoCamGuideFrame} />
-            <Text style={styles.photoCamGuideText}>Center your plate in the frame</Text>
+            <Text style={styles.photoCamGuideText}>Center your plate · pinch to zoom</Text>
           </View>
 
           <SafeAreaView edges={["top"]} style={styles.photoCamTopBar}>
@@ -527,7 +570,10 @@ export default function Scan() {
               <Ionicons name="close" size={26} color={colors.white} />
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => setTorchOn((v) => !v)}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setTorchOn((v) => !v);
+              }}
               style={[styles.scannerClose, torchOn && styles.torchOn]}
               testID="scan-photo-torch"
               accessibilityLabel="Toggle torch"
@@ -551,14 +597,19 @@ export default function Scan() {
               <View style={[styles.zoomThumb, { left: `${zoom * 100}%` }]} />
             </View>
             <View style={styles.zoomTicksRow}>
-              {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+              {ZOOM_PRESETS.map((t) => (
                 <TouchableOpacity
                   key={t}
-                  onPress={() => { zoomRef.current = t; setZoom(t); }}
+                  onPress={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    zoomRef.current = t;
+                    lastPresetRef.current = ZOOM_PRESETS.indexOf(t);
+                    setZoom(t);
+                  }}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   testID={`scan-photo-zoom-${t}`}
                 >
-                  <Text style={[styles.zoomTickText, Math.abs(zoom - t) < 0.03 && styles.zoomTickActive]}>
+                  <Text style={[styles.zoomTickText, Math.abs(zoom - t) < PRESET_SNAP_THRESHOLD && styles.zoomTickActive]}>
                     {(1 + t * 4).toFixed(t === 0 ? 0 : 1)}x
                   </Text>
                 </TouchableOpacity>
@@ -568,7 +619,10 @@ export default function Scan() {
 
           <SafeAreaView edges={["bottom"]} style={styles.photoCamBottomBar}>
             <TouchableOpacity
-              onPress={() => setPhotoCamFacing((f) => (f === "back" ? "front" : "back"))}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                setPhotoCamFacing((f) => (f === "back" ? "front" : "back"));
+              }}
               style={styles.photoCamSideBtn}
               testID="scan-photo-flip"
             >
@@ -576,7 +630,10 @@ export default function Scan() {
             </TouchableOpacity>
 
             <TouchableOpacity
-              onPress={capturePhoto}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                capturePhoto();
+              }}
               disabled={capturing}
               style={styles.photoCamShutter}
               testID="scan-photo-capture"
@@ -597,7 +654,7 @@ export default function Scan() {
               <Ionicons name="images" size={24} color={colors.white} />
             </TouchableOpacity>
           </SafeAreaView>
-        </View>
+        </GestureHandlerRootView>
       </Modal>
 
       {/* Barcode scanner modal */}
